@@ -1,0 +1,2221 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AkvaVision 60L — Správa a Vision Board akvária</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Základní typografie a akvarijní styl rolování */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast upozornění (nahrazuje alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Horní hlavička s indikátorem synchronizace a zálohami -->
+  <header class="bg-gradient-to-r from-emerald-950 via-teal-900 to-slate-900 text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="p-2.5 bg-emerald-500/20 border border-emerald-400/30 rounded-2xl shrink-0">
+            <svg class="w-7 h-7 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z" />
+              <path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+                AkvaVision <span class="text-emerald-300">60L</span>
+              </h1>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 font-semibold">
+                High-Tech CO2
+              </span>
+              <!-- Stavový indikátor cloudové synchronizace -->
+              <span id="sync-status-badge" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-slate-800/80 text-slate-200 border border-white/15 font-medium">
+                <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="sync-status-text">Připojování ke cloudu...</span>
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
+              Osobní Vision Board • Japonský substrát + Křemičitý písek (3D PETG oddělovač)
+            </p>
+          </div>
+        </div>
+
+        <!-- Export / Import JSON zálohy a Reset -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btn-export"
+            type="button"
+            class="flex items-center gap-1.5 text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl transition cursor-pointer font-medium"
+            title="Stáhnout zálohu do JSON souboru"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            Zálohovat JSON
+          </button>
+
+          <label class="flex items-center gap-1.5 text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl transition cursor-pointer font-medium" title="Obnovit data ze souboru JSON">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            Obnovit JSON
+            <input id="input-import" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+
+          <button
+            id="btn-reset-demo"
+            type="button"
+            class="flex items-center gap-1.5 text-xs bg-white/5 hover:bg-white/15 text-slate-300 px-3 py-2 rounded-xl transition cursor-pointer font-medium"
+            title="Obnovit výchozí data"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Hlavní navigace -->
+      <nav id="main-nav" class="flex gap-1.5 sm:gap-2 mt-6 overflow-x-auto pb-1" aria-label="Hlavní sekce">
+        <button data-tab="dashboard" type="button" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-white text-emerald-950 shadow-md">
+          <span>Vision Board & Přehled</span>
+        </button>
+        <button data-tab="plan" type="button" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer text-emerald-100/80 hover:bg-white/10 hover:text-white">
+          <span>Plán & Kalendář</span>
+        </button>
+        <button data-tab="tests" type="button" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer text-emerald-100/80 hover:bg-white/10 hover:text-white">
+          <span>Testy vody & Grafy</span>
+        </button>
+        <button data-tab="logs" type="button" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer text-emerald-100/80 hover:bg-white/10 hover:text-white">
+          <span>Deník údržby & Hnojení</span>
+        </button>
+        <button data-tab="atlas" type="button" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer text-emerald-100/80 hover:bg-white/10 hover:text-white">
+          <span>Rostliny & Osádka</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hlavní obsah -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 mt-6 flex-1 space-y-6">
+
+    <!-- =======================================================
+         1. ZÁLOŽKA: VISION BOARD & PŘEHLED
+         ======================================================= -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Rychlé akce -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+            Rychlý zápis akce
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button id="quick-water" type="button" class="flex items-center justify-center gap-2 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 px-4 py-3.5 rounded-xl font-semibold text-sm transition cursor-pointer">
+              <span>+ Výměna 30% vody</span>
+            </button>
+            <button id="quick-fert" type="button" class="flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 px-4 py-3.5 rounded-xl font-semibold text-sm transition cursor-pointer">
+              <span>+ Hnojení (Ferox + C)</span>
+            </button>
+            <button id="quick-test" type="button" class="flex items-center justify-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 px-4 py-3.5 rounded-xl font-semibold text-sm transition cursor-pointer">
+              <span>+ Zadat testy vody</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Interval výměny vody -->
+        <div id="water-interval-card" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Interval výměny vody
+              </span>
+              <div class="mt-1 flex items-baseline gap-2">
+                <span id="days-since-water" class="text-3xl font-extrabold text-slate-900">—</span>
+                <span class="text-xs text-slate-500">od poslední výměny</span>
+              </div>
+            </div>
+            <span id="water-status-badge" class="text-xs font-bold px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800">
+              60L Rutina
+            </span>
+          </div>
+          <p id="water-status-text" class="text-xs text-slate-600 mt-3">
+            Cílem je měnit cca 30 % vody (cca 18 l) jednou týdně a lehce odsát přední písek.
+          </p>
+        </div>
+      </div>
+
+      <!-- Aktuální chemie vody -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">
+              Aktuální stav vody (Zoolek Flora + NO2 + TDS)
+            </h2>
+            <p id="latest-test-meta" class="text-xs text-slate-500">
+              Načítání posledního měření...
+            </p>
+          </div>
+          <div id="nutrient-ratios-box" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div id="latest-params-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3"></div>
+      </div>
+
+      <!-- Vision board & poslední záznamy -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Vision board -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">
+              Vision Board & Cíle akvária
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Ostrovní layout • Vzadu japonský substrát s kobercem & stonkovkami, vpředu čistý křemičitý písek
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-slate-400 font-medium mb-0.5">Dno & Oddělení</div>
+              <div class="font-bold text-slate-800">Jap. substrát + Písek (PETG lišta)</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-slate-400 font-medium mb-0.5">Sycení CO2</div>
+              <div class="font-bold text-slate-800">Difuzor Neo M (~1 bubl./s)</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-slate-400 font-medium mb-0.5">Světlo & Filtrace</div>
+              <div class="font-bold text-slate-800">Silné LED (6–8h) + Silný filtr</div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Checklist cílů a milníků
+            </h3>
+            <div id="goals-list" class="space-y-2"></div>
+
+            <form id="form-add-goal" class="flex gap-2 mt-3">
+              <input
+                id="input-new-goal"
+                type="text"
+                placeholder="Přidat nový cíl nebo poznámku na Vision Board..."
+                class="flex-1 text-sm px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="submit"
+                class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer"
+              >
+                Přidat
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Poslední aktivita + INVITAL tahák -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-lg font-bold text-slate-900">
+                Poslední údržba a hnojení
+              </h2>
+              <button
+                id="btn-go-logs"
+                type="button"
+                class="text-xs font-bold text-emerald-700 hover:text-emerald-900 cursor-pointer"
+              >
+                Zobrazit celý deník →
+              </button>
+            </div>
+            <div id="recent-logs-list" class="space-y-2.5"></div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950">
+            <div class="font-bold mb-1">
+              Tahák dávkování pro 60L (INVITAL Set + BioTank + Tablety):
+            </div>
+            <ul class="space-y-1 text-amber-900 list-disc list-inside">
+              <li><strong>1.–2. týden:</strong> Makro 0 ml, Ferox 1 ml obden, Carbon 1 ml denně, BioTank 5 ml obden v 1. týdnu.</li>
+              <li><strong>Od 3. týdne:</strong> Ferox 1,5–2 ml obden, Makro 1–2 ml (jen když NO3 &lt; 10 mg/l), tablety ke kořenům každé 2–3 měsíce.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         2. ZÁLOŽKA: PLÁN & KALENDÁŘ
+         ======================================================= -->
+    <section id="tab-plan" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">
+            Harmonogram založení a údržby 60L nádrže
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Nastav datum založení / přestavby (Den 0) – kalendář i jednotlivé fáze se přepočítají automaticky.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 bg-emerald-50/80 border border-emerald-200 px-4 py-2.5 rounded-xl">
+          <label for="input-start-date" class="text-xs font-bold text-emerald-950 whitespace-nowrap">
+            Datum založení (Den 0):
+          </label>
+          <input
+            id="input-start-date"
+            type="date"
+            class="text-sm font-semibold px-3 py-1.5 rounded-xl border border-emerald-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Měsíční kalendář -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between mb-3">
+            <h3 id="cal-month-title" class="text-base font-bold text-slate-900 capitalize">
+              Měsíc
+            </h3>
+            <div class="flex items-center gap-1.5">
+              <button id="cal-prev" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+                ←
+              </button>
+              <button id="cal-today" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+                Dnes
+              </button>
+              <button id="cal-next" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+                →
+              </button>
+            </div>
+          </div>
+
+          <!-- Legenda -->
+          <div class="flex flex-wrap gap-3 text-[11px] text-slate-500 mb-3">
+            <span class="flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Hnojení
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span> Výměna vody / Údržba
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Testy vody
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block"></span> CO2 / Půst ryb
+            </span>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-400 mb-1">
+            <div>Po</div><div>Út</div><div>St</div><div>Čt</div><div>Pá</div><div>So</div><div>Ne</div>
+          </div>
+
+          <div id="calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
+        </div>
+
+        <!-- Detail vybraného dne -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                  Úkoly vybraného dne
+                </span>
+                <h3 id="cal-selected-title" class="text-lg font-bold text-slate-900">
+                  —
+                </h3>
+              </div>
+              <span id="cal-day-offset-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
+                Den —
+              </span>
+            </div>
+
+            <div id="cal-day-tasks" class="space-y-2.5"></div>
+
+            <div class="mt-5 pt-4 border-t border-slate-100">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Zapsáno v deníku v tento den
+              </h4>
+              <div id="cal-day-logs" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <button
+            id="cal-log-this-day"
+            type="button"
+            class="mt-5 w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer"
+          >
+            + Zapsat akci k tomuto datu do deníku
+          </button>
+        </div>
+      </div>
+
+      <!-- Průvodce fázemi krok za krokem -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+        <div class="mb-5">
+          <h3 class="text-lg font-bold text-slate-900">
+            Postup krok za krokem: Od založení po rutinní údržbu
+          </h3>
+          <p id="phases-subtitle" class="text-xs text-slate-500">
+            Přehled fází pro 60L nádrž
+          </p>
+        </div>
+        <div id="timeline-phases-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         3. ZÁLOŽKA: TESTY VODY & GRAFY
+         ======================================================= -->
+    <section id="tab-tests" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Formulář testů -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+          <h2 class="text-lg font-bold text-slate-900 mb-1">
+            Zapsat nové měření
+          </h2>
+          <p class="text-xs text-slate-500 mb-4">
+            Zoolek Aquaset 2 Flora + NO2 + INVITAL TDS Meter Easy
+          </p>
+
+          <form id="form-add-test" class="space-y-3">
+            <div>
+              <label for="test-date" class="block text-xs font-semibold text-slate-600 mb-1">
+                Datum měření
+              </label>
+              <input id="test-date" type="date" required class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+
+            <div id="test-inputs-grid" class="grid grid-cols-2 gap-2.5"></div>
+
+            <div>
+              <label for="test-note" class="block text-xs font-semibold text-slate-600 mb-1">
+                Poznámka k měření
+              </label>
+              <input id="test-note" type="text" placeholder="Např. před nedělní výměnou vody..." class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+
+            <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm transition cursor-pointer">
+              Uložit výsledky testu
+            </button>
+          </form>
+        </div>
+
+        <!-- Interaktivní SVG graf -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="mb-3">
+              <h2 class="text-lg font-bold text-slate-900">
+                Vývoj parametrů v čase
+              </h2>
+              <p id="chart-param-desc" class="text-xs text-slate-500">
+                Vyber parametr pro zobrazení grafu
+              </p>
+            </div>
+
+            <div id="chart-param-buttons" class="flex flex-wrap gap-1.5 mb-4"></div>
+
+            <div class="w-full bg-slate-50/70 rounded-2xl border border-slate-200/70 p-2 sm:p-3">
+              <svg id="water-svg-chart" viewBox="0 0 700 260" class="w-full h-64 block"></svg>
+            </div>
+          </div>
+
+          <div class="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+            <strong>Tip:</strong> Zelené pásmo v grafu ukazuje doporučený rozsah pro 60L rostlinné akvárium s CO2. U <strong>NO2</strong> je cílem hodnota <strong>0 mg/l</strong>.
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabulka historie testů -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 overflow-hidden">
+        <h3 class="text-base font-bold text-slate-900 mb-4">Historie všech testů vody</h3>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr id="tests-table-head" class="border-b border-slate-200 text-slate-500 uppercase"></tr>
+            </thead>
+            <tbody id="tests-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         4. ZÁLOŽKA: DENÍK ÚDRŽBY & HNOJENÍ
+         ======================================================= -->
+    <section id="tab-logs" class="tab-panel hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 h-fit">
+          <h2 class="text-lg font-bold text-slate-900 mb-1">
+            Nový záznam do deníku
+          </h2>
+          <p class="text-xs text-slate-500 mb-4">
+            Hnojení INVITAL, výměna vody, odkalení písku nebo CO2
+          </p>
+
+          <form id="form-add-log" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="log-date" class="block text-xs font-semibold text-slate-600 mb-1">Datum</label>
+                <input id="log-date" type="date" required class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div>
+                <label for="log-category" class="block text-xs font-semibold text-slate-600 mb-1">Kategorie</label>
+                <select id="log-category" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <option value="hnojeni">Hnojení (INVITAL)</option>
+                  <option value="udrzba">Údržba & Voda</option>
+                  <option value="co2">CO2 & Technika</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Hnojení -->
+            <div id="log-fields-hnojeni" class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2.5">
+              <div class="text-xs font-bold text-emerald-900">Dávkování INVITAL Set</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-600">Ferox (ml)</label>
+                  <input id="log-ferox" type="number" step="0.5" placeholder="např. 1.5" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600">Makro NPK (ml)</label>
+                  <input id="log-makro" type="number" step="0.5" placeholder="např. 1" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600">Carbon (ml)</label>
+                  <input id="log-carbon" type="number" step="0.5" placeholder="např. 1" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600">Tablety ke kořenům (ks)</label>
+                  <input id="log-tablets" type="number" step="1" placeholder="např. 2" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Údržba -->
+            <div id="log-fields-udrzba" class="hidden p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+              <div class="text-xs font-bold text-sky-900">Údržba vody a dna</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-600">Výměna vody (%)</label>
+                  <input id="log-water" type="number" step="5" placeholder="např. 30" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600">BioTank bakterie (ml)</label>
+                  <input id="log-biotank" type="number" step="1" placeholder="např. 5" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-3 pt-1">
+                <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                  <input id="log-sandvac" type="checkbox" class="rounded text-emerald-600" />
+                  Odkalení písku (ProfiVac)
+                </label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                  <input id="log-trimming" type="checkbox" class="rounded text-emerald-600" />
+                  Zastřižení rostlin / mechu
+                </label>
+              </div>
+            </div>
+
+            <!-- CO2 -->
+            <div id="log-fields-co2" class="hidden p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-2.5">
+              <div class="text-xs font-bold text-indigo-900">Nastavení CO2 systému</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-600">Bublinek / sek</label>
+                  <input id="log-co2-bps" type="text" placeholder="např. 1" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600">Barva Dropcheckeru</label>
+                  <select id="log-dropchecker" class="w-full text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                    <option value="">-- Vyber --</option>
+                    <option value="Modrá (málo CO2)">Modrá (málo)</option>
+                    <option value="Limetkově zelená (ideál)">Limetkově zelená</option>
+                    <option value="Žlutá (moc CO2!)">Žlutá (moc!)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label for="log-title" class="block text-xs font-semibold text-slate-600 mb-1">Nadpis (volitelné)</label>
+              <input id="log-title" type="text" placeholder="Např. Prostřih Rotaly a dávka hnojiva" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+
+            <div>
+              <label for="log-details" class="block text-xs font-semibold text-slate-600 mb-1">Poznámka / pozorování</label>
+              <textarea id="log-details" rows="2" placeholder="Růst rostlin, chování ryb, čistota písku..." class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300"></textarea>
+            </div>
+
+            <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm transition cursor-pointer">
+              Přidat do deníku
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-2 space-y-4">
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-500">Filtrovat deník:</span>
+            <div id="log-filter-buttons" class="flex flex-wrap gap-1.5">
+              <button data-filter="all" type="button" class="log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white cursor-pointer">Vše</button>
+              <button data-filter="hnojeni" type="button" class="log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Hnojení</button>
+              <button data-filter="udrzba" type="button" class="log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Údržba & Voda</button>
+              <button data-filter="co2" type="button" class="log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">CO2 & Technika</button>
+            </div>
+          </div>
+
+          <div id="logs-feed" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         5. ZÁLOŽKA: ROSTLINY & OSÁDKA
+         ======================================================= -->
+    <section id="tab-atlas" class="tab-panel hidden space-y-8">
+      <!-- Rostliny -->
+      <div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 id="plants-section-title" class="text-xl font-bold text-slate-900">
+              Rostliny v akváriu
+            </h2>
+            <p class="text-xs text-slate-500">
+              Teplotní rozsah, nároky na světlo a CO2, výška a podrobné psaníčko k péči
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-restore-atlas" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+              Obnovit výchozí atlas
+            </button>
+            <button id="btn-toggle-add-plant" type="button" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer">
+              + Přidat rostlinu
+            </button>
+          </div>
+        </div>
+
+        <form id="form-add-plant" class="hidden bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <input id="plant-name" type="text" required placeholder="Název rostliny" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-temp" type="text" placeholder="Teplota (např. 20 – 26 °C)" value="20 – 26 °C" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-zone" type="text" placeholder="Zóna v akváriu" value="Zadní část (substrát)" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-light" type="text" placeholder="Světlo (např. Střední – Silné)" value="Střední – Silné" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-height" type="text" placeholder="Výška (např. 10 – 25 cm)" value="10 – 25 cm" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-co2" type="text" placeholder="CO2 (např. Ano / Vítáno)" value="Ano" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="plant-care" type="text" placeholder="Psaníčko k pěstování, střihu a hnojení..." class="text-sm px-3 py-2 rounded-xl border border-slate-300 sm:col-span-2" />
+          <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-xl py-2 cursor-pointer">
+            Uložit rostlinu
+          </button>
+        </form>
+
+        <div id="plants-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Osádka -->
+      <div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 id="animals-section-title" class="text-xl font-bold text-slate-900">
+              Ryby a užiteční plži
+            </h2>
+            <p class="text-xs text-slate-500">
+              Počty kusů, teplota, pH a tipy ke krmení i soužití v 60L nádrži
+            </p>
+          </div>
+          <button id="btn-toggle-add-animal" type="button" class="bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer w-fit">
+            + Přidat živočicha
+          </button>
+        </div>
+
+        <form id="form-add-animal" class="hidden bg-white p-5 rounded-2xl border border-sky-200 shadow-sm mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <input id="animal-name" type="text" required placeholder="Druh (např. Otocinclus)" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="animal-count" type="number" min="1" value="1" placeholder="Počet ks" class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <input id="animal-care" type="text" placeholder="Poznámka ke krmení a péči..." class="text-sm px-3 py-2 rounded-xl border border-slate-300" />
+          <button type="submit" class="bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold rounded-xl py-2 cursor-pointer">
+            Uložit živočicha
+          </button>
+        </form>
+
+        <div id="animals-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 text-center text-xs text-slate-400">
+    AkvaVision 60L • Synchronizace přes Firebase Firestore + lokální záloha v prohlížeči.
+  </footer>
+
+  <!-- =========================================================
+       APLIKAČNÍ LOGIKA + FIREBASE FIRESTORE REAL-TIME SYNC
+       ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Předvyplněná konfigurace Firebase pro projekt akvarko-675ff
+    const firebaseConfig = {
+      apiKey: "AIzaSyCs1Igvx5nEess6u377oGilsBEvYojqcMQ",
+      authDomain: "akvarko-675ff.firebaseapp.com",
+      projectId: "akvarko-675ff",
+      storageBucket: "akvarko-675ff.firebasestorage.app",
+      messagingSenderId: "522329217187",
+      appId: "1:522329217187:web:ff9aa2f7769a5829b80716"
+    };
+
+    // Cesta ke sdílenému dokumentu akvária v Firestore
+    const FIRESTORE_DOC_PATH = ['akvavision_60l', 'main_tank_state'];
+    const STORAGE_KEY = 'akvavision_60l_local_backup_v1';
+
+    // Konfigurace měřených parametrů vody
+    const PARAM_CONFIG = {
+      pH:  { label: 'pH', unit: '', min: 6.2, max: 7.0, step: 0.1, color: '#0ea5e9', desc: 'Ideál s CO2: 6.2 – 7.0' },
+      KH:  { label: 'KH (Uhličitanová)', unit: '°dKH', min: 3, max: 8, step: 0.5, color: '#6366f1', desc: 'Pufr stability pH: 3 – 8 °dKH' },
+      GH:  { label: 'GH (Celková)', unit: '°dGH', min: 5, max: 14, step: 1, color: '#8b5cf6', desc: 'Celková tvrdost: 5 – 14 °dGH' },
+      NO2: { label: 'NO2 (Dusitany)', unit: 'mg/l', min: 0, max: 0.05, step: 0.05, color: '#ef4444', desc: 'Musí být na nule! (0 mg/l)' },
+      NO3: { label: 'NO3 (Dusičnany)', unit: 'mg/l', min: 10, max: 25, step: 1, color: '#10b981', desc: 'Živina pro rostliny: 10 – 25 mg/l' },
+      PO4: { label: 'PO4 (Fosforečnany)', unit: 'mg/l', min: 0.5, max: 2.0, step: 0.1, color: '#f59e0b', desc: 'Poměr k NO3 cca 1:10 (0.5 – 2.0 mg/l)' },
+      Fe:  { label: 'Fe (Železo)', unit: 'mg/l', min: 0.1, max: 0.3, step: 0.05, color: '#ec4899', desc: 'Pro vybarvení rostlin: 0.1 – 0.3 mg/l' },
+      K:   { label: 'K (Draslík)', unit: 'mg/l', min: 10, max: 25, step: 1, color: '#14b8a6', desc: 'Prevence děr v listech: 10 – 25 mg/l' },
+      Ca:  { label: 'Ca (Vápník)', unit: 'mg/l', min: 20, max: 50, step: 1, color: '#64748b', desc: 'Poměr k Mg cca 3:1 až 4:1' },
+      Mg:  { label: 'Mg (Hořčík)', unit: 'mg/l', min: 5, max: 15, step: 1, color: '#84cc16', desc: 'Důležitý pro chlorofyl: 5 – 15 mg/l' },
+      TDS: { label: 'TDS (Vodivost)', unit: 'ppm', min: 120, max: 320, step: 5, color: '#3b82f6', desc: 'Celkové rozpuštěné látky (hlídat trend)' }
+    };
+
+    function offsetIsoDate(daysOffset) {
+      const now = new Date();
+      const dt = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + daysOffset));
+      return dt.toISOString().split('T')[0];
+    }
+
+    function todayIso() {
+      const now = new Date();
+      return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().split('T')[0];
+    }
+
+    const INITIAL_GOALS = [
+      { id: 'g1', text: 'Čistý přední křemičitý písek bez řas (odkalování ProfiVac)', done: true },
+      { id: 'g2', text: 'Hustý zelený koberec z Monte Carlo a červenající Rotala Yao Yai vzadu', done: false },
+      { id: 'g3', text: 'Stabilní NO2 = 0 mg/l a limetkově zelený dropchecker odpoledne', done: false },
+      { id: 'g4', text: 'Pravidelná týdenní výměna 30 % vody a střídmé krmení ryb', done: false }
+    ];
+
+    const INITIAL_TESTS = [
+      {
+        id: 't1',
+        date: offsetIsoDate(-10),
+        pH: 6.8, KH: 5, GH: 9, NO2: 0, NO3: 15, PO4: 1.0,
+        Fe: 0.1, K: 15, Ca: 35, Mg: 10, TDS: 215,
+        note: 'První kontrola po přestavbě dna a spuštění CO2.'
+      },
+      {
+        id: 't2',
+        date: offsetIsoDate(-3),
+        pH: 6.6, KH: 5, GH: 9, NO2: 0, NO3: 12, PO4: 1.2,
+        Fe: 0.15, K: 18, Ca: 36, Mg: 10, TDS: 225,
+        note: 'Dropchecker limetkově zelený, Rotala začíná červenat.'
+      }
+    ];
+
+    const INITIAL_LOGS = [
+      {
+        id: 'l1',
+        date: offsetIsoDate(-12),
+        category: 'udrzba',
+        title: 'Přestavba akvária (Ostrovní layout)',
+        details: 'Oddělení dna 3D lištou (PETG), vzadu japonský substrát, vpředu křemičitý písek 1–3 mm. Přidány 2x Dark wood S a nové rostliny.',
+        tags: ['Výměna vody 50%', 'BioTank 15 ml', 'Tablety 3 ks']
+      },
+      {
+        id: 'l2',
+        date: offsetIsoDate(-11),
+        category: 'co2',
+        title: 'Spuštění CO2 systému (Difuzor Neo Special M)',
+        details: 'Nastaveno na 1 bublinku za sekundu. Spínací hodiny 1,5h před světlem.',
+        tags: ['CO2 1 bubl/s', 'Dropchecker: Limetkově zelená (ideál)']
+      },
+      {
+        id: 'l3',
+        date: offsetIsoDate(-5),
+        category: 'udrzba',
+        title: 'Pravidelná týdenní údržba a odkalení písku',
+        details: 'Výměna 30 % vody, lehké odsátí povrchu předního písku odkalovačem ProfiVac.',
+        tags: ['Výměna vody 30%', 'Odkalení písku', 'BioTank 5 ml']
+      },
+      {
+        id: 'l4',
+        date: offsetIsoDate(-2),
+        category: 'hnojeni',
+        title: 'Dávka mikroprvků a uhlíku',
+        details: 'Rostliny pěkně bublají, bez viditelné řasy.',
+        tags: ['Ferox 1.5 ml', 'Carbon 1 ml']
+      }
+    ];
+
+    const INITIAL_PLANTS = [
+      {
+        id: 'p1',
+        name: 'Peacock moss (Taxiphyllum sp.)',
+        role: 'Epifyt na kořenech',
+        temp: '18 – 26 °C',
+        light: 'Střední – Silné',
+        difficulty: 'Snadná',
+        co2: 'Doporučeno (krásně větví)',
+        height: '3 – 8 cm (polštáře)',
+        zone: 'Kořeny Dark wood S',
+        care: 'Přichytit tenkou vrstvou na kořen gelovým vteřinovým lepidlem nebo nití. Vytváří husté paví vějířky. Při stříhání VŽDY vypnout filtr a odstřižky ihned odsát hadicí, aby se nerozletěly po nádrži.'
+      },
+      {
+        id: 'p2',
+        name: "Rotala sp. 'Yao Yai'",
+        role: 'Stonkovka do pozadí',
+        temp: '20 – 28 °C',
+        light: 'Silné',
+        difficulty: 'Střední',
+        co2: 'Nutné pro sytou barvu',
+        height: '20 – 45 cm',
+        zone: 'Zadní část (japonský substrát)',
+        care: 'Rychle rostoucí růžovo-červená stonkovka, která pomáhá spotřebovávat přebytečné živiny. Pro výrazné vybarvení držet NO3 kolem 10–15 mg/l a Fe na 0.15–0.2 mg/l. Při přerůstání sestřihnout a vrcholky zasadit vedle.'
+      },
+      {
+        id: 'p3',
+        name: "Micranthemum 'Monte Carlo'",
+        role: 'Kobercovka',
+        temp: '20 – 26 °C',
+        light: 'Střední – Silné',
+        difficulty: 'Střední',
+        co2: 'Ano (pro hustý koberec)',
+        height: '2 – 4 cm',
+        zone: 'Střední / zadní část na substrátu',
+        care: 'In-vitro kelímek dobře opláchnout od gelu, rozdělit na malé trsy (cca 1x1 cm) a zasadit pinzetou hlouběji do substrátu. Jakmile koberec přeroste 2–3 cm, zastřihnout ho, aby neuhnily spodní listy.'
+      },
+      {
+        id: 'p4',
+        name: "Anubias barteri var. nana 'Gold'",
+        role: 'Epifyt na dřevo / kámen',
+        temp: '20 – 28 °C',
+        light: 'Nízké – Střední',
+        difficulty: 'Velmi snadná',
+        co2: 'Není nutné',
+        height: '5 – 12 cm',
+        zone: 'Na kořeni / hranici',
+        care: 'NIKDY nesázet oddenek do substrátu, uhnil by. Připevnit na kořen či kámen. Zlaté listy jsou citlivější na přímé silné světlo (může se na nich tvořit zelená řasa), proto je lepší umístit ho do lehkého stínu.'
+      },
+      {
+        id: 'p5',
+        name: 'Echinodorus compacta',
+        role: 'Solitérní růžicová rostlina',
+        temp: '22 – 28 °C',
+        light: 'Střední – Silné',
+        difficulty: 'Snadná',
+        co2: 'Vítáno',
+        height: '15 – 25 cm',
+        zone: 'Zadní / střední část (substrát)',
+        care: 'Živiny přijímá hlavně kořeny – jednou za 2–3 měsíce zastrčit ke kořenům výživovou tabletu INVITAL. Starší listy po přesazení mohou zežloutnout a uvolnit místo novým.'
+      },
+      {
+        id: 'p6',
+        name: 'Egeria densa',
+        role: 'Rychlerostoucí čistič vody',
+        temp: '15 – 26 °C',
+        light: 'Nízké – Silné',
+        difficulty: 'Velmi snadná',
+        co2: 'Není nutné',
+        height: '25 – 50 cm',
+        zone: 'Zadní roh',
+        care: 'Skvělý startovní čistič vody – rychle roste, okysličuje vodu a odebírá přebytečné živiny řasám. Snáší běžné dávkování tekutého uhlíku INVITAL Carbon.'
+      },
+      {
+        id: 'p7',
+        name: 'Sagittaria subulata',
+        role: 'Popředí / přechodová zóna',
+        temp: '18 – 28 °C',
+        light: 'Nízké – Silné',
+        difficulty: 'Velmi snadná',
+        co2: 'Vítáno',
+        height: '8 – 15 cm',
+        zone: 'Okraj japonského substrátu',
+        care: 'Odolná rostlina množená odnožemi. Pokud odnože začnou přelézat přes 3D PETG lištu do předního křemičitého písku, snadno je odstřihneš nůžkami.'
+      }
+    ];
+
+    const INITIAL_ANIMALS = [
+      {
+        id: 'a1',
+        name: 'Skalára amazonská',
+        count: 2,
+        temp: '24 – 27 °C',
+        ph: '6.2 – 7.2',
+        temperament: 'Klidná, teritoriální',
+        care: 'Vyžadují čistou vodu (NO2 = 0, NO3 pod 25 mg/l). V 60L nádrži nepřekrmovat – krmit jen co snědí do 1–2 minut a v neděli držet půst.'
+      },
+      {
+        id: 'a2',
+        name: 'Parmička zlatá',
+        count: 10,
+        temp: '20 – 25 °C',
+        ph: '6.5 – 7.5',
+        temperament: 'Čilá hejnová',
+        care: 'Aktivní hejnové rybky, ozobávají řasy i povlaky na novém dřevě. Jsou věčně hladové – nenechat se zlákat k překrmování.'
+      },
+      {
+        id: 'a3',
+        name: 'Neonka obecná',
+        count: 3,
+        temp: '21 – 25 °C',
+        ph: '6.0 – 7.2',
+        temperament: 'Mírumilovná hejnová',
+        care: 'Výrazné zbarvení pod silným světlem na pozadí zelených rostlin a tmavého dřeva. Vyhovuje jim lehce kyselá až neutrální voda (pH kolem 6.5–6.8 s CO2) a jemné krmivo.'
+      },
+      {
+        id: 'a4',
+        name: 'Clea helena (Surmovka vražedná)',
+        count: 4,
+        temp: '22 – 27 °C',
+        ph: '6.5 – 7.8',
+        temperament: 'Užitečný plž',
+        care: 'Likviduje přemnožené okružáky/levatky a zavrtává se do předního křemičitého písku, čímž ho kypří. Nekombinovat s okrasnými plži (Neritina).'
+      }
+    ];
+
+    const TIMELINE_PHASES = [
+      {
+        id: 'phase0',
+        dayLabel: 'Den 0',
+        offsetStart: 0,
+        offsetEnd: 0,
+        title: 'Den přestavby & Založení layoutu',
+        steps: [
+          'Difuzor Neo Special M namočit na 2–3 hodiny do hrnku s vodou před zapojením.',
+          'Proprat křemičitý písek (3 kg), očistit kameny a 2x Dark wood S, vyprat rostliny od vaty/gelu.',
+          'Odpustit 20–25 l čisté vody do boxu, dát tam filtr + topítko a FILTR IHNED ZAPNOUT.',
+          'Odsát kal, usadit 3D PETG přepážku (patkou dozadu), substrát dozadu a písek dopředu (1,5–2 cm).',
+          'Zastrčit 2–3 výživové tablety pod Echinodorus / Monte Carlo, přilepit mech a Anubias na dřevo, zasadit rostliny.',
+          'Napustit vodu (24–25 °C) přes talířek, vrátit filtr, dát BioTank (10–15 ml) a vrátit ryby. Dnes NEKRMIT a bez CO2.'
+        ]
+      },
+      {
+        id: 'phase1',
+        dayLabel: 'Den 1 – 2',
+        offsetStart: 1,
+        offsetEnd: 2,
+        title: 'Spuštění CO2 & První dávky',
+        steps: [
+          'Zapnout CO2 (1,5h před světlem) na mírný start: cca 1 bublinka za 2 sekundy.',
+          'Světlo nastavit na max. 6 hodin denně.',
+          'Dávkovat Ferox 1 ml obden + Carbon 1 ml denně ráno. Makro (NPK) zatím 0 ml!',
+          'Druhý den přidat BioTank 5 ml; ryby stále krmit velmi střídmě (po úvodním 48h klidu).'
+        ]
+      },
+      {
+        id: 'phase2',
+        dayLabel: 'Den 3 – 6',
+        offsetStart: 3,
+        offsetEnd: 6,
+        title: 'Kontrola NO2 & První výměna vody',
+        steps: [
+          'Den 3: Změřit NO2 testem Zoolek (cíl 0 mg/l), vyměnit 30 % vody a lehce odsát přední písek.',
+          'Dávkovat BioTank 5 ml každý druhý den v 1. týdnu.',
+          'Den 4: Změřit pH (6.0–8.0) a KH pro ověření rozpuštěného CO2.',
+          'Den 6: Kontrolní test NO2 a výměna 30 % vody.'
+        ]
+      },
+      {
+        id: 'phase3',
+        dayLabel: 'Týden 2 (Dny 7 – 13)',
+        offsetStart: 7,
+        offsetEnd: 13,
+        title: 'Ladění CO2 & Zakořeňování',
+        steps: [
+          'Dolaďovat CO2 (~1 bubl./s), aby byl dropchecker odpoledne limetkově zelený.',
+          'Držet dávky: Ferox 1 ml obden, Carbon 1 ml denně, Makro stále 0 ml.',
+          'Světlo ponechat na 6 hodinách denně.',
+          'V neděli vyměnit 30 % vody, lehce odkalit písek, dát 5 ml BioTank a držet půst ryb.'
+        ]
+      },
+      {
+        id: 'phase4',
+        dayLabel: 'Týden 3 – 4 (Dny 14 – 27)',
+        offsetStart: 14,
+        offsetEnd: 27,
+        title: 'Plnější růst & Makroprvky',
+        steps: [
+          'Zvýšit svícení na 7 hodin denně (od 5. týdne na finálních 8 hodin).',
+          'Každou neděli PŘED výměnou vody změřit NO3, PO4, Fe, K a TDS.',
+          'Makro (1–2 ml 2x týdně) přidávat jen tehdy, když NO3 klesne pod 10 mg/l.',
+          'Ferox lze navýšit na 1,5–2 ml obden; zastřihnout přerůstající stonkovky.'
+        ]
+      },
+      {
+        id: 'phase5',
+        dayLabel: 'Od 2. měsíce (Den 28+)',
+        offsetStart: 28,
+        offsetEnd: 999,
+        title: 'Dlouhodobá rutinní údržba',
+        steps: [
+          'Svícení stabilně 8 hodin denně, CO2 1,5h před světlem až 1h před zhasnutím.',
+          'Každou neděli: 30 % výměna vody + lehké odsátí předního písku + půst ryb.',
+          'Týdně kontrolovat TDS metr (hlídat trend, aby se nehromadily soli/hnojiva).',
+          'Jednou za měsíc změřit Ca a Mg (poměr cca 3–4:1) a jednou za 2–3 měsíce přidat tabletu pod Echinodorus.'
+        ]
+      }
+    ];
+
+    // Pomocné funkce pro datum a řetězce
+    function formatDateCs(isoStr) {
+      if (!isoStr) return '—';
+      const parts = isoStr.split('-');
+      if (parts.length !== 3) return isoStr;
+      return `${parseInt(parts[2], 10)}. ${parseInt(parts[1], 10)}. ${parts[0]}`;
+    }
+
+    function addDaysIso(isoStr, days) {
+      const [y, m, d] = isoStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + days));
+      return dt.toISOString().split('T')[0];
+    }
+
+    function daysBetweenIso(startIso, targetIso) {
+      const [sy, sm, sd] = startIso.split('-').map(Number);
+      const [ty, tm, td] = targetIso.split('-').map(Number);
+      const u1 = Date.UTC(sy, sm - 1, sd);
+      const u2 = Date.UTC(ty, tm - 1, td);
+      return Math.round((u2 - u1) / 86400000);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'bg-emerald-950 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-xl border border-emerald-700/80 transition-opacity duration-300';
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function updateSyncBadge(mode, customText) {
+      const dot = document.getElementById('sync-status-dot');
+      const txt = document.getElementById('sync-status-text');
+      if (mode === 'synced') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        txt.textContent = customText || 'Cloud živě (Firestore)';
+      } else if (mode === 'saving') {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+        txt.textContent = customText || 'Ukládám do cloudu...';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        txt.textContent = customText || 'Pouze lokální režim';
+      }
+    }
+
+    // Lokální záloha v localStorage
+    function readLocalBackup() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeLocalBackup(payload) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignorovat chybu kvóty prohlížeče
+      }
+    }
+
+    const fallbackLocal = readLocalBackup();
+
+    // Stav aplikace v paměti
+    let state = {
+      activeTab: 'dashboard',
+      tests: Array.isArray(fallbackLocal?.tests) ? fallbackLocal.tests : INITIAL_TESTS,
+      logs: Array.isArray(fallbackLocal?.logs) ? fallbackLocal.logs : INITIAL_LOGS,
+      plants: Array.isArray(fallbackLocal?.plants) ? fallbackLocal.plants : INITIAL_PLANTS,
+      animals: Array.isArray(fallbackLocal?.animals) ? fallbackLocal.animals : INITIAL_ANIMALS,
+      goals: Array.isArray(fallbackLocal?.goals) ? fallbackLocal.goals : INITIAL_GOALS,
+      startDate: typeof fallbackLocal?.startDate === 'string' ? fallbackLocal.startDate : offsetIsoDate(-12),
+      completedTasks:
+        fallbackLocal?.completedTasks && typeof fallbackLocal.completedTasks === 'object'
+          ? fallbackLocal.completedTasks
+          : {},
+      selectedChartParam: 'NO3',
+      logFilter: 'all',
+      calYear: new Date().getFullYear(),
+      calMonth: new Date().getMonth(),
+      selectedCalDate: todayIso()
+    };
+
+    // Inicializace Firebase a Firestore
+    let db = null;
+    let tankDocRef = null;
+    let isApplyingRemoteSnapshot = false;
+
+    function buildSerializableState() {
+      return {
+        tests: state.tests,
+        logs: state.logs,
+        plants: state.plants,
+        animals: state.animals,
+        goals: state.goals,
+        startDate: state.startDate,
+        completedTasks: state.completedTasks,
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    async function saveStateEverywhere() {
+      const payload = buildSerializableState();
+      writeLocalBackup(payload);
+
+      if (isApplyingRemoteSnapshot || !tankDocRef) return;
+
+      try {
+        updateSyncBadge('saving', 'Ukládám do Firestore...');
+        await setDoc(tankDocRef, payload, { merge: true });
+        updateSyncBadge('synced', 'Synchronizováno (Firestore)');
+      } catch (err) {
+        console.error('Chyba zápisu do Firestore:', err);
+        updateSyncBadge('offline', 'Uloženo lokálně (zkontroluj pravidla Firestore)');
+      }
+    }
+
+    function initFirebaseSync() {
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        tankDocRef = doc(db, FIRESTORE_DOC_PATH[0], FIRESTORE_DOC_PATH[1]);
+
+        onSnapshot(
+          tankDocRef,
+          (snapshot) => {
+            if (snapshot.exists()) {
+              const data = snapshot.data();
+              isApplyingRemoteSnapshot = true;
+              if (Array.isArray(data.tests)) state.tests = data.tests;
+              if (Array.isArray(data.logs)) state.logs = data.logs;
+              if (Array.isArray(data.plants)) state.plants = data.plants;
+              if (Array.isArray(data.animals)) state.animals = data.animals;
+              if (Array.isArray(data.goals)) state.goals = data.goals;
+              if (typeof data.startDate === 'string') state.startDate = data.startDate;
+              if (data.completedTasks && typeof data.completedTasks === 'object') {
+                state.completedTasks = data.completedTasks;
+              }
+              writeLocalBackup(buildSerializableState());
+              isApplyingRemoteSnapshot = false;
+              updateSyncBadge('synced', 'Synchronizováno (Firestore)');
+              renderActiveTab();
+            } else {
+              // Dokument ještě neexistuje – nahrajeme počáteční stav
+              updateSyncBadge('saving', 'Vytvářím cloudový záznam...');
+              setDoc(tankDocRef, buildSerializableState())
+                .then(() => updateSyncBadge('synced', 'Synchronizováno (Firestore)'))
+                .catch(() => updateSyncBadge('offline', 'Lokální záloha aktivní'));
+            }
+          },
+          (error) => {
+            console.error('Chyba odběru Firestore:', error);
+            updateSyncBadge('offline', 'Lokální režim (Firestore nedostupné)');
+          }
+        );
+      } catch (err) {
+        console.error('Inicializace Firebase selhala:', err);
+        updateSyncBadge('offline', 'Pouze lokální režim');
+      }
+    }
+
+    // =========================================================
+    // LOGIKA PARAMETRŮ VODY A PLÁNOVÁNÍ
+    // =========================================================
+    function getParamStatus(key, value) {
+      const num = parseFloat(value);
+      if (Number.isNaN(num)) return 'neutral';
+      if (key === 'NO2') {
+        if (num === 0) return 'good';
+        if (num <= 0.1) return 'warn';
+        return 'bad';
+      }
+      const cfg = PARAM_CONFIG[key];
+      if (!cfg) return 'neutral';
+      if (num >= cfg.min && num <= cfg.max) return 'good';
+      const tol = (cfg.max - cfg.min) * 0.35;
+      if (num >= cfg.min - tol && num <= cfg.max + tol) return 'warn';
+      return 'bad';
+    }
+
+    function getScheduledTasksForDate(dateIso) {
+      const diffDays = daysBetweenIso(state.startDate, dateIso);
+      if (diffDays < 0) return [];
+
+      const [y, m, d] = dateIso.split('-').map(Number);
+      const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      const tasks = [];
+
+      if (diffDays === 0) {
+        tasks.push({ id: 'setup', label: 'Přestavba dna, sázení, BioTank 15 ml (NEKRMIT, bez CO2)', type: 'udrzba' });
+        return tasks;
+      }
+
+      if (diffDays === 1) {
+        tasks.push({ id: 'co2_start', label: 'Spustit CO2 (1 bubl./2s), světlo 6h', type: 'co2' });
+      }
+
+      if (diffDays >= 1) {
+        tasks.push({ id: 'carbon', label: 'INVITAL Carbon 1 ml (ráno)', type: 'hnojeni' });
+      }
+
+      if (diffDays >= 1 && diffDays % 2 === 1) {
+        const dose = diffDays >= 14 ? '1.5–2 ml' : '1 ml';
+        tasks.push({ id: 'ferox', label: `INVITAL Ferox ${dose}`, type: 'hnojeni' });
+      }
+
+      if (diffDays >= 14 && (dayOfWeek === 2 || dayOfWeek === 5)) {
+        tasks.push({ id: 'makro', label: 'INVITAL Makro 1–2 ml (jen když NO3 < 10 mg/l)', type: 'hnojeni' });
+      }
+
+      if (diffDays > 0 && diffDays <= 6 && diffDays % 2 === 0) {
+        tasks.push({ id: 'biotank_w1', label: 'INVITAL BioTank 5 ml (podpora záběhu)', type: 'udrzba' });
+      }
+
+      if (diffDays === 3 || diffDays === 6) {
+        tasks.push({ id: 'test_no2', label: 'Test vody: NO2 (cíl 0 mg/l)', type: 'test' });
+      }
+
+      if (diffDays === 4) {
+        tasks.push({ id: 'test_phkh', label: 'Test vody: pH (6.0–8.0) + KH', type: 'test' });
+      }
+
+      if (diffDays === 3 && dayOfWeek !== 0) {
+        tasks.push({ id: 'wc_mid', label: 'Výměna 30 % vody + lehké odsátí písku', type: 'udrzba' });
+      }
+
+      if (dayOfWeek === 0 && diffDays >= 6) {
+        tasks.push({ id: 'wc_weekly', label: 'Výměna 30 % vody + odkalení písku + BioTank 5 ml', type: 'udrzba' });
+        tasks.push({ id: 'fasting', label: 'Půst ryb (neděle bez krmení)', type: 'co2' });
+        if (diffDays >= 14) {
+          tasks.push({ id: 'test_macro', label: 'Velké testy PŘED výměnou: NO3, PO4, Fe, K + TDS', type: 'test' });
+        } else {
+          tasks.push({ id: 'test_tds', label: 'Kontrola TDS metrem + dropchecker', type: 'test' });
+        }
+      }
+
+      if (diffDays >= 28 && diffDays % 28 === 0) {
+        tasks.push({ id: 'test_camg', label: 'Měsíční test: Ca a Mg', type: 'test' });
+      }
+
+      return tasks;
+    }
+
+    function getDaysSinceLastWaterChange() {
+      const waterLogs = state.logs.filter(
+        (l) =>
+          l.category === 'udrzba' &&
+          (l.tags?.some((t) => t.toLowerCase().includes('výměna vody')) ||
+            l.title.toLowerCase().includes('výměna'))
+      );
+      if (!waterLogs.length) return null;
+      const latest = [...waterLogs].sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+      return Math.max(0, daysBetweenIso(latest.date, todayIso()));
+    }
+
+    // =========================================================
+    // PŘEPÍNÁNÍ ZÁLOŽEK A VYKRESLOVÁNÍ
+    // =========================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach((el) => {
+        el.classList.toggle('hidden', el.id !== `tab-${tabName}`);
+      });
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-white text-emerald-950 shadow-md'
+          : 'nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer text-emerald-100/80 hover:bg-white/10 hover:text-white';
+      });
+      renderActiveTab();
+    }
+
+    function renderActiveTab() {
+      renderDashboard();
+      if (state.activeTab === 'plan') renderPlanAndCalendar();
+      if (state.activeTab === 'tests') renderTestsTab();
+      if (state.activeTab === 'logs') renderLogsTab();
+      if (state.activeTab === 'atlas') renderAtlasTab();
+    }
+
+    function renderDashboard() {
+      const daysWater = getDaysSinceLastWaterChange();
+      const daysEl = document.getElementById('days-since-water');
+      const badgeEl = document.getElementById('water-status-badge');
+      const textEl = document.getElementById('water-status-text');
+
+      if (daysWater === null) {
+        daysEl.textContent = '—';
+        textEl.textContent = 'Zatím není zapsána žádná výměna vody v deníku.';
+      } else {
+        daysEl.textContent = `${daysWater} ${daysWater === 1 ? 'den' : daysWater >= 2 && daysWater <= 4 ? 'dny' : 'dní'}`;
+        if (daysWater >= 7) {
+          badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900';
+          badgeEl.textContent = 'Čas na výměnu';
+          textEl.textContent = 'Uběhl týden – doporučuje se vyměnit 30 % vody a lehce odsát přední písek.';
+        } else {
+          badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800';
+          badgeEl.textContent = 'V pořádku';
+          textEl.textContent = 'Interval výměny vody je v rámci pravidelné týdenní rutiny.';
+        }
+      }
+
+      const sortedTests = [...state.tests].sort((a, b) => new Date(b.date) - new Date(a.date));
+      const latest = sortedTests[0] || null;
+      const metaEl = document.getElementById('latest-test-meta');
+      const gridEl = document.getElementById('latest-params-grid');
+      const ratiosEl = document.getElementById('nutrient-ratios-box');
+
+      if (!latest) {
+        metaEl.textContent = 'Zatím nejsou zadány žádné testy vody.';
+        gridEl.innerHTML = '';
+        ratiosEl.innerHTML = '';
+      } else {
+        metaEl.textContent = `Poslední měření: ${formatDateCs(latest.date)}${latest.note ? ` — "${latest.note}"` : ''}`;
+        const no3Po4 = latest.PO4 > 0 ? (latest.NO3 / latest.PO4).toFixed(1) : '—';
+        const caMg = latest.Mg > 0 ? (latest.Ca / latest.Mg).toFixed(1) : '—';
+        ratiosEl.innerHTML = `
+          <div class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
+            <span class="text-slate-500">Poměr NO3:PO4 = </span>
+            <span class="font-bold text-slate-900">${no3Po4} : 1</span>
+            <span class="text-slate-400 ml-1">(ideál ~10:1)</span>
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
+            <span class="text-slate-500">Poměr Ca:Mg = </span>
+            <span class="font-bold text-slate-900">${caMg} : 1</span>
+            <span class="text-slate-400 ml-1">(ideál 3–4:1)</span>
+          </div>
+        `;
+
+        gridEl.innerHTML = Object.keys(PARAM_CONFIG).map((key) => {
+          const cfg = PARAM_CONFIG[key];
+          const val = latest[key];
+          const st = getParamStatus(key, val);
+          const cls =
+            st === 'good'
+              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+              : st === 'warn'
+              ? 'bg-amber-50/90 border-amber-200 text-amber-950'
+              : 'bg-rose-50 border-rose-300 text-rose-950';
+          const statusLabel = st === 'good' ? 'OK' : st === 'warn' ? 'Pozor' : 'Mimo';
+
+          return `
+            <div data-jump-param="${key}" class="p-3.5 rounded-xl border transition hover:shadow-md cursor-pointer ${cls}">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase tracking-wide opacity-85">${key}</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/70">${statusLabel}</span>
+              </div>
+              <div class="mt-1.5 flex items-baseline gap-1">
+                <span class="text-xl font-extrabold">${escapeHtml(val)}</span>
+                <span class="text-xs opacity-75">${cfg.unit}</span>
+              </div>
+              <div class="text-[11px] opacity-70 mt-1 truncate">
+                ${key === 'NO2' ? 'Cíl: 0 mg/l' : `Cíl: ${cfg.min}–${cfg.max}`}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        gridEl.querySelectorAll('[data-jump-param]').forEach((card) => {
+          card.addEventListener('click', () => {
+            state.selectedChartParam = card.dataset.jumpParam;
+            switchTab('tests');
+          });
+        });
+      }
+
+      const goalsListEl = document.getElementById('goals-list');
+      goalsListEl.innerHTML = state.goals.map((g) => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+          <button data-toggle-goal="${g.id}" type="button" class="flex items-center gap-2.5 text-left flex-1 cursor-pointer">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center border text-xs font-bold ${g.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-transparent'}">✓</span>
+            <span class="text-sm ${g.done ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}">${escapeHtml(g.text)}</span>
+          </button>
+          <button data-del-goal="${g.id}" type="button" class="text-slate-400 hover:text-rose-600 px-2 py-1 text-xs font-bold cursor-pointer">✕</button>
+        </div>
+      `).join('');
+
+      goalsListEl.querySelectorAll('[data-toggle-goal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.goals = state.goals.map((g) => g.id === btn.dataset.toggleGoal ? { ...g, done: !g.done } : g);
+          renderDashboard();
+          saveStateEverywhere();
+        });
+      });
+
+      goalsListEl.querySelectorAll('[data-del-goal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.goals = state.goals.filter((g) => g.id !== btn.dataset.delGoal);
+          renderDashboard();
+          saveStateEverywhere();
+        });
+      });
+
+      const recentLogsEl = document.getElementById('recent-logs-list');
+      const sortedLogs = [...state.logs].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
+      recentLogsEl.innerHTML = sortedLogs.map((item) => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-sm text-slate-900">${escapeHtml(item.title)}</span>
+            <span class="text-xs text-slate-500 shrink-0">${formatDateCs(item.date)}</span>
+          </div>
+          ${item.details ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(item.details)}</p>` : ''}
+          ${item.tags?.length ? `
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              ${item.tags.map((t) => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-100/80 text-emerald-900 font-medium">${escapeHtml(t)}</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+
+    function renderPlanAndCalendar() {
+      const startInput = document.getElementById('input-start-date');
+      startInput.value = state.startDate;
+
+      document.getElementById('phases-subtitle').textContent =
+        `Automaticky přepočítáno od data založení ${formatDateCs(state.startDate)} (Den 0)`;
+
+      const monthTitle = document.getElementById('cal-month-title');
+      const firstOfMonth = new Date(Date.UTC(state.calYear, state.calMonth, 1));
+      monthTitle.textContent = firstOfMonth.toLocaleDateString('cs-CZ', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC'
+      });
+
+      const startOffset = (firstOfMonth.getUTCDay() + 6) % 7;
+      const daysInMonth = new Date(Date.UTC(state.calYear, state.calMonth + 1, 0)).getUTCDate();
+      const todayStr = todayIso();
+
+      const grid = document.getElementById('calendar-grid');
+      let html = '';
+
+      for (let i = 0; i < startOffset; i++) {
+        html += `<div class="h-16 sm:h-20 rounded-xl bg-slate-50/50"></div>`;
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const tasks = getScheduledTasksForDate(iso);
+        const dayLogs = state.logs.filter((l) => l.date === iso);
+        const isSelected = iso === state.selectedCalDate;
+        const isToday = iso === todayStr;
+        const isStart = iso === state.startDate;
+        const allDone = tasks.length > 0 && tasks.every((t) => !!state.completedTasks[`${iso}_${t.id}`]);
+
+        const dots = tasks.map((t) => {
+          const color =
+            t.type === 'hnojeni' ? 'bg-emerald-500'
+            : t.type === 'udrzba' ? 'bg-sky-500'
+            : t.type === 'test' ? 'bg-amber-500'
+            : 'bg-indigo-500';
+          return `<span class="w-2 h-2 rounded-full ${color}"></span>`;
+        }).join('');
+
+        const logDot = dayLogs.length ? `<span class="w-2 h-2 rounded-full bg-slate-800"></span>` : '';
+
+        html += `
+          <button data-cal-day="${iso}" type="button" class="h-16 sm:h-20 p-1.5 rounded-xl border text-left flex flex-col justify-between transition cursor-pointer ${
+            isSelected
+              ? 'border-emerald-600 bg-emerald-50/90 ring-2 ring-emerald-500/30'
+              : isStart
+              ? 'border-amber-400 bg-amber-50/60'
+              : 'border-slate-200/80 hover:bg-slate-50 bg-white'
+          }">
+            <div class="flex items-center justify-between w-full">
+              <span class="text-xs font-bold px-1.5 py-0.5 rounded-md ${
+                isToday ? 'bg-emerald-700 text-white' : isStart ? 'bg-amber-500 text-white' : 'text-slate-700'
+              }">${d}</span>
+              ${allDone ? '<span class="text-[11px] font-bold text-emerald-600">✓</span>' : ''}
+            </div>
+            <div class="flex flex-wrap gap-1 mt-auto">${dots}${logDot}</div>
+          </button>
+        `;
+      }
+
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-cal-day]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedCalDate = btn.dataset.calDay;
+          renderPlanAndCalendar();
+        });
+      });
+
+      renderSelectedDayDetail();
+      renderTimelinePhases();
+    }
+
+    function renderSelectedDayDetail() {
+      const iso = state.selectedCalDate;
+      document.getElementById('cal-selected-title').textContent = formatDateCs(iso);
+      const diff = daysBetweenIso(state.startDate, iso);
+      const badge = document.getElementById('cal-day-offset-badge');
+      badge.textContent = diff >= 0 ? `Den ${diff}` : `Před startem (${diff}d)`;
+
+      const tasksContainer = document.getElementById('cal-day-tasks');
+      const tasks = getScheduledTasksForDate(iso);
+
+      if (!tasks.length) {
+        tasksContainer.innerHTML = `<p class="text-xs text-slate-400 italic py-2">Pro tento den nejsou naplánovány žádné úkoly.</p>`;
+      } else {
+        tasksContainer.innerHTML = tasks.map((t) => {
+          const key = `${iso}_${t.id}`;
+          const checked = !!state.completedTasks[key];
+          const borderCls =
+            t.type === 'hnojeni' ? 'border-l-4 border-l-emerald-500'
+            : t.type === 'udrzba' ? 'border-l-4 border-l-sky-500'
+            : t.type === 'test' ? 'border-l-4 border-l-amber-500'
+            : 'border-l-4 border-l-indigo-500';
+
+          return `
+            <button data-task-key="${key}" type="button" class="w-full text-left p-3 rounded-xl border border-slate-200/80 bg-slate-50 hover:bg-slate-100 flex items-start gap-2.5 transition cursor-pointer ${borderCls}">
+              <span class="mt-0.5 w-4 h-4 rounded flex items-center justify-center border text-[11px] font-bold shrink-0 ${
+                checked ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-transparent'
+              }">✓</span>
+              <span class="text-xs leading-relaxed ${checked ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(t.label)}</span>
+            </button>
+          `;
+        }).join('');
+
+        tasksContainer.querySelectorAll('[data-task-key]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.taskKey;
+            state.completedTasks[k] = !state.completedTasks[k];
+            renderPlanAndCalendar();
+            saveStateEverywhere();
+          });
+        });
+      }
+
+      const logsContainer = document.getElementById('cal-day-logs');
+      const matchingLogs = state.logs.filter((l) => l.date === iso);
+      if (!matchingLogs.length) {
+        logsContainer.innerHTML = `<p class="text-xs text-slate-400">V tento den zatím není nic zapsáno v deníku.</p>`;
+      } else {
+        logsContainer.innerHTML = matchingLogs.map((l) => `
+          <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs">
+            <div class="font-bold text-emerald-950">${escapeHtml(l.title)}</div>
+            ${l.details ? `<div class="text-slate-600 mt-0.5">${escapeHtml(l.details)}</div>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderTimelinePhases() {
+      const grid = document.getElementById('timeline-phases-grid');
+      grid.innerHTML = TIMELINE_PHASES.map((phase) => {
+        const dStart = addDaysIso(state.startDate, phase.offsetStart);
+        const dEnd = phase.offsetEnd < 900 ? addDaysIso(state.startDate, phase.offsetEnd) : null;
+        const rangeText =
+          phase.offsetStart === phase.offsetEnd
+            ? formatDateCs(dStart)
+            : dEnd
+            ? `${formatDateCs(dStart)} – ${formatDateCs(dEnd)}`
+            : `od ${formatDateCs(dStart)}`;
+
+        return `
+          <div class="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-emerald-700 text-white">${escapeHtml(phase.dayLabel)}</span>
+                <span class="text-[11px] font-semibold text-slate-500">${rangeText}</span>
+              </div>
+              <h4 class="font-bold text-slate-900 text-sm mb-2.5">${escapeHtml(phase.title)}</h4>
+              <ul class="space-y-1.5 text-xs text-slate-700 list-disc list-inside leading-relaxed">
+                ${phase.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function initTestFormInputs() {
+      document.getElementById('test-date').value = todayIso();
+      const grid = document.getElementById('test-inputs-grid');
+      const defaults = {
+        pH: 6.7, KH: 5, GH: 9, NO2: 0, NO3: 15, PO4: 1.0,
+        Fe: 0.15, K: 15, Ca: 35, Mg: 10, TDS: 220
+      };
+      grid.innerHTML = Object.keys(PARAM_CONFIG).map((key) => {
+        const cfg = PARAM_CONFIG[key];
+        return `
+          <div>
+            <label for="param-input-${key}" class="block text-xs font-semibold text-slate-700 mb-1">
+              ${key} <span class="text-[10px] font-normal text-slate-400">(${cfg.unit || 'pH'})</span>
+            </label>
+            <input
+              id="param-input-${key}"
+              type="number"
+              step="${cfg.step}"
+              value="${defaults[key]}"
+              required
+              class="w-full text-sm px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            />
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTestsTab() {
+      const btnContainer = document.getElementById('chart-param-buttons');
+      btnContainer.innerHTML = Object.keys(PARAM_CONFIG).map((key) => {
+        const active = key === state.selectedChartParam;
+        return `
+          <button data-chart-param="${key}" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            active ? 'bg-emerald-700 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }">${key}</button>
+        `;
+      }).join('');
+
+      btnContainer.querySelectorAll('[data-chart-param]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedChartParam = btn.dataset.chartParam;
+          renderTestsTab();
+        });
+      });
+
+      const cfg = PARAM_CONFIG[state.selectedChartParam];
+      document.getElementById('chart-param-desc').textContent = cfg.desc;
+
+      drawSvgChart();
+      renderTestsTable();
+    }
+
+    function drawSvgChart() {
+      const svg = document.getElementById('water-svg-chart');
+      const key = state.selectedChartParam;
+      const cfg = PARAM_CONFIG[key];
+      const points = [...state.tests].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      if (!points.length) {
+        svg.innerHTML = `<text x="350" y="135" text-anchor="middle" fill="#94a3b8" font-size="14">Zatím nejsou zadána žádná měření pro tento graf.</text>`;
+        return;
+      }
+
+      const W = 700, H = 260;
+      const padL = 48, padR = 24, padT = 20, padB = 36;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const vals = points.map((p) => Number(p[key]));
+      let minVal = Math.min(...vals, cfg.min);
+      let maxVal = Math.max(...vals, cfg.max);
+      if (minVal === maxVal) {
+        minVal -= 1;
+        maxVal += 1;
+      }
+      const padY = (maxVal - minVal) * 0.15;
+      const yMin = Math.max(0, minVal - padY);
+      const yMax = maxVal + padY;
+
+      const toX = (idx) => {
+        if (points.length === 1) return padL + plotW / 2;
+        return padL + (idx / (points.length - 1)) * plotW;
+      };
+      const toY = (v) => padT + plotH - ((v - yMin) / (yMax - yMin || 1)) * plotH;
+
+      const bandTop = Math.max(padT, toY(cfg.max));
+      const bandBot = Math.min(padT + plotH, toY(cfg.min));
+      const bandH = Math.max(2, bandBot - bandTop);
+
+      let svgContent = `
+        <rect x="${padL}" y="${bandTop}" width="${plotW}" height="${bandH}" fill="#10b981" fill-opacity="0.14" />
+      `;
+
+      for (let i = 0; i <= 4; i++) {
+        const yVal = yMin + ((yMax - yMin) * i) / 4;
+        const yPos = toY(yVal);
+        svgContent += `
+          <line x1="${padL}" y1="${yPos}" x2="${W - padR}" y2="${yPos}" stroke="#e2e8f0" stroke-dasharray="3 3" />
+          <text x="${padL - 8}" y="${yPos + 4}" text-anchor="end" fill="#64748b" font-size="11">${Number(yVal.toFixed(2))}</text>
+        `;
+      }
+
+      let pathD = '';
+      points.forEach((p, idx) => {
+        const x = toX(idx);
+        const y = toY(Number(p[key]));
+        pathD += `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
+      });
+
+      svgContent += `<path d="${pathD}" fill="none" stroke="${cfg.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />`;
+
+      points.forEach((p, idx) => {
+        const x = toX(idx);
+        const y = toY(Number(p[key]));
+        svgContent += `
+          <circle cx="${x}" cy="${y}" r="5" fill="${cfg.color}" stroke="#ffffff" stroke-width="2" />
+          <text x="${x}" y="${y - 10}" text-anchor="middle" fill="#1e293b" font-size="11" font-weight="700">${p[key]}</text>
+          <text x="${x}" y="${H - 12}" text-anchor="middle" fill="#64748b" font-size="11">${p.date.slice(5)}</text>
+        `;
+      });
+
+      svg.innerHTML = svgContent;
+    }
+
+    function renderTestsTable() {
+      const keys = Object.keys(PARAM_CONFIG);
+      document.getElementById('tests-table-head').innerHTML = `
+        <th class="py-2.5 px-2">Datum</th>
+        ${keys.map((k) => `<th class="py-2.5 px-2">${k}</th>`).join('')}
+        <th class="py-2.5 px-2">Poznámka</th>
+        <th class="py-2.5 px-2 text-right">Akce</th>
+      `;
+
+      const sorted = [...state.tests].sort((a, b) => new Date(b.date) - new Date(a.date));
+      document.getElementById('tests-table-body').innerHTML = sorted.map((t) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-2 font-semibold whitespace-nowrap">${escapeHtml(t.date)}</td>
+          ${keys.map((k) => {
+            const st = getParamStatus(k, t[k]);
+            const cls = st === 'good' ? 'text-emerald-700 font-semibold' : st === 'warn' ? 'text-amber-700 font-bold' : 'text-rose-600 font-bold';
+            return `<td class="py-2.5 px-2"><span class="${cls}">${escapeHtml(t[k])}</span></td>`;
+          }).join('')}
+          <td class="py-2.5 px-2 text-slate-500 max-w-xs truncate">${escapeHtml(t.note)}</td>
+          <td class="py-2.5 px-2 text-right">
+            <button data-del-test="${t.id}" type="button" class="text-slate-400 hover:text-rose-600 px-1.5 py-0.5 text-xs font-bold cursor-pointer">✕</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.querySelectorAll('[data-del-test]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.tests = state.tests.filter((item) => item.id !== btn.dataset.delTest);
+          renderTestsTab();
+          renderDashboard();
+          saveStateEverywhere();
+          showToast('Měření bylo odstraněno.');
+        });
+      });
+    }
+
+    function updateLogCategoryFields() {
+      const cat = document.getElementById('log-category').value;
+      document.getElementById('log-fields-hnojeni').classList.toggle('hidden', cat !== 'hnojeni');
+      document.getElementById('log-fields-udrzba').classList.toggle('hidden', cat !== 'udrzba');
+      document.getElementById('log-fields-co2').classList.toggle('hidden', cat !== 'co2');
+    }
+
+    function renderLogsTab() {
+      document.getElementById('log-date').value = document.getElementById('log-date').value || todayIso();
+
+      document.querySelectorAll('.log-filter-btn').forEach((btn) => {
+        const active = btn.dataset.filter === state.logFilter;
+        btn.className = active
+          ? 'log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white cursor-pointer'
+          : 'log-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer';
+      });
+
+      const filtered = state.logs
+        .filter((l) => state.logFilter === 'all' || l.category === state.logFilter)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      const feed = document.getElementById('logs-feed');
+      if (!filtered.length) {
+        feed.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">Žádné záznamy v tomto filtru.</div>`;
+        return;
+      }
+
+      feed.innerHTML = filtered.map((item) => {
+        const badge =
+          item.category === 'hnojeni'
+            ? { label: 'Hnojení', cls: 'bg-emerald-100 text-emerald-800' }
+            : item.category === 'co2'
+            ? { label: 'CO2 / Technika', cls: 'bg-indigo-100 text-indigo-800' }
+            : { label: 'Údržba', cls: 'bg-sky-100 text-sky-800' };
+
+        return `
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex items-start justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-400">${formatDateCs(item.date)}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}">${badge.label}</span>
+                <h3 class="font-bold text-slate-900 text-sm">${escapeHtml(item.title)}</h3>
+              </div>
+              ${item.details ? `<p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(item.details)}</p>` : ''}
+              ${item.tags?.length ? `
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  ${item.tags.map((t) => `<span class="text-xs px-2.5 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-medium">${escapeHtml(t)}</span>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+            <button data-del-log="${item.id}" type="button" class="text-slate-400 hover:text-rose-600 px-2 py-1 text-xs font-bold cursor-pointer">✕</button>
+          </div>
+        `;
+      }).join('');
+
+      feed.querySelectorAll('[data-del-log]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.logs = state.logs.filter((l) => l.id !== btn.dataset.delLog);
+          renderLogsTab();
+          renderDashboard();
+          saveStateEverywhere();
+          showToast('Záznam byl smazán.');
+        });
+      });
+    }
+
+    function renderAtlasTab() {
+      document.getElementById('plants-section-title').textContent =
+        `Rostliny v akváriu (${state.plants.length} druhů)`;
+
+      const totalAnimals = state.animals.reduce((acc, a) => acc + (Number(a.count) || 0), 0);
+      document.getElementById('animals-section-title').textContent =
+        `Ryby a užiteční plži (${totalAnimals} ks celkem)`;
+
+      const plantsGrid = document.getElementById('plants-grid');
+      plantsGrid.innerHTML = state.plants.map((p) => `
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">${escapeHtml(p.role || 'Rostlina')}</span>
+                  ${p.difficulty ? `<span class="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">${escapeHtml(p.difficulty)}</span>` : ''}
+                </div>
+                <h3 class="font-bold text-slate-900 text-base mt-1.5">${escapeHtml(p.name)}</h3>
+              </div>
+              <button data-del-plant="${p.id}" type="button" class="text-slate-300 hover:text-rose-600 px-1.5 py-0.5 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 my-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+              <div>
+                <span class="text-slate-400 block">Teplota:</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(p.temp || '20 – 26 °C')}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block">Světlo:</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(p.light || 'Střední – Silné')}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block">CO2:</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(p.co2 || 'Ano')}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block">Výška:</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(p.height || '10 – 25 cm')}</span>
+              </div>
+              <div class="col-span-2 pt-1 border-t border-slate-200/60">
+                <span class="text-slate-400 block">Zóna v akváriu:</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(p.zone || '—')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 mt-1">
+            <div class="text-[11px] font-bold text-emerald-900 mb-0.5">Psaníčko k pěstování & údržbě:</div>
+            <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(p.care)}</p>
+          </div>
+        </div>
+      `).join('');
+
+      plantsGrid.querySelectorAll('[data-del-plant]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.plants = state.plants.filter((p) => p.id !== btn.dataset.delPlant);
+          renderAtlasTab();
+          saveStateEverywhere();
+          showToast('Rostlina byla odstraněna.');
+        });
+      });
+
+      const animalsGrid = document.getElementById('animals-grid');
+      animalsGrid.innerHTML = state.animals.map((a) => `
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                ${a.temperament ? `<span class="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">${escapeHtml(a.temperament)}</span>` : ''}
+                <h3 class="font-bold text-slate-900 text-base mt-1">${escapeHtml(a.name)}</h3>
+              </div>
+              <div class="flex items-center gap-1 bg-sky-50 border border-sky-200 px-2 py-1 rounded-lg shrink-0">
+                <button data-animal-dec="${a.id}" type="button" class="text-sky-800 font-bold px-1 hover:bg-sky-200/60 rounded cursor-pointer">-</button>
+                <span class="text-xs font-extrabold text-sky-950">${Number(a.count)} ks</span>
+                <button data-animal-inc="${a.id}" type="button" class="text-sky-800 font-bold px-1 hover:bg-sky-200/60 rounded cursor-pointer">+</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 my-3 text-xs">
+              <span class="text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">${escapeHtml(a.temp || '22 – 26 °C')}</span>
+              <span class="text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">pH ${escapeHtml(a.ph || '6.5 – 7.5')}</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-2.5">
+            ${escapeHtml(a.care)}
+          </p>
+        </div>
+      `).join('');
+
+      animalsGrid.querySelectorAll('[data-animal-dec]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.animals = state.animals.map((a) => a.id === btn.dataset.animalDec ? { ...a, count: Math.max(0, Number(a.count) - 1) } : a);
+          renderAtlasTab();
+          saveStateEverywhere();
+        });
+      });
+
+      animalsGrid.querySelectorAll('[data-animal-inc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.animals = state.animals.map((a) => a.id === btn.dataset.animalInc ? { ...a, count: Number(a.count) + 1 } : a);
+          renderAtlasTab();
+          saveStateEverywhere();
+        });
+      });
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('btn-go-logs').addEventListener('click', () => switchTab('logs'));
+
+      document.getElementById('quick-water').addEventListener('click', () => {
+        state.logs.unshift({
+          id: 'l_' + Date.now(),
+          date: todayIso(),
+          category: 'udrzba',
+          title: 'Výměna 30 % vody a lehká údržba',
+          details: 'Rychlý zápis z Vision Boardu.',
+          tags: ['Výměna vody 30%']
+        });
+        renderDashboard();
+        saveStateEverywhere();
+        showToast('Zapsána výměna 30 % vody.');
+      });
+
+      document.getElementById('quick-fert').addEventListener('click', () => {
+        state.logs.unshift({
+          id: 'l_' + Date.now(),
+          date: todayIso(),
+          category: 'hnojeni',
+          title: 'Dávka Ferox + Carbon',
+          details: 'Rychlý zápis z Vision Boardu.',
+          tags: ['Ferox 1.5 ml', 'Carbon 1 ml']
+        });
+        renderDashboard();
+        saveStateEverywhere();
+        showToast('Zapsáno hnojení Ferox + Carbon.');
+      });
+
+      document.getElementById('quick-test').addEventListener('click', () => {
+        document.getElementById('test-date').value = todayIso();
+        switchTab('tests');
+      });
+
+      document.getElementById('form-add-goal').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('input-new-goal');
+        const txt = inp.value.trim();
+        if (!txt) return;
+        state.goals.push({ id: 'g_' + Date.now(), text: txt, done: false });
+        inp.value = '';
+        renderDashboard();
+        saveStateEverywhere();
+        showToast('Cíl přidán na Vision Board.');
+      });
+
+      document.getElementById('input-start-date').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        state.startDate = e.target.value;
+        state.selectedCalDate = e.target.value;
+        const [y, m] = e.target.value.split('-').map(Number);
+        state.calYear = y;
+        state.calMonth = m - 1;
+        renderPlanAndCalendar();
+        saveStateEverywhere();
+        showToast(`Datum založení nastaveno na ${formatDateCs(e.target.value)}`);
+      });
+
+      document.getElementById('cal-prev').addEventListener('click', () => {
+        if (state.calMonth === 0) {
+          state.calMonth = 11;
+          state.calYear -= 1;
+        } else {
+          state.calMonth -= 1;
+        }
+        renderPlanAndCalendar();
+      });
+
+      document.getElementById('cal-next').addEventListener('click', () => {
+        if (state.calMonth === 11) {
+          state.calMonth = 0;
+          state.calYear += 1;
+        } else {
+          state.calMonth += 1;
+        }
+        renderPlanAndCalendar();
+      });
+
+      document.getElementById('cal-today').addEventListener('click', () => {
+        const now = new Date();
+        state.calYear = now.getFullYear();
+        state.calMonth = now.getMonth();
+        state.selectedCalDate = todayIso();
+        renderPlanAndCalendar();
+      });
+
+      document.getElementById('cal-log-this-day').addEventListener('click', () => {
+        document.getElementById('log-date').value = state.selectedCalDate;
+        switchTab('logs');
+      });
+
+      document.getElementById('form-add-test').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entry = {
+          id: 't_' + Date.now(),
+          date: document.getElementById('test-date').value,
+          note: document.getElementById('test-note').value.trim()
+        };
+        Object.keys(PARAM_CONFIG).forEach((k) => {
+          entry[k] = parseFloat(document.getElementById(`param-input-${k}`).value);
+        });
+        state.tests.unshift(entry);
+        document.getElementById('test-note').value = '';
+        renderTestsTab();
+        renderDashboard();
+        saveStateEverywhere();
+        showToast('Měření vody bylo uloženo!');
+      });
+
+      document.getElementById('log-category').addEventListener('change', updateLogCategoryFields);
+
+      document.getElementById('log-filter-buttons').querySelectorAll('.log-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.logFilter = btn.dataset.filter;
+          renderLogsTab();
+        });
+      });
+
+      document.getElementById('form-add-log').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cat = document.getElementById('log-category').value;
+        const tags = [];
+        const ferox = document.getElementById('log-ferox').value;
+        const makro = document.getElementById('log-makro').value;
+        const carbon = document.getElementById('log-carbon').value;
+        const tablets = document.getElementById('log-tablets').value;
+        const water = document.getElementById('log-water').value;
+        const biotank = document.getElementById('log-biotank').value;
+        const sandvac = document.getElementById('log-sandvac').checked;
+        const trimming = document.getElementById('log-trimming').checked;
+        const co2Bps = document.getElementById('log-co2-bps').value.trim();
+        const dropchecker = document.getElementById('log-dropchecker').value;
+
+        if (cat === 'hnojeni') {
+          if (ferox) tags.push(`Ferox ${ferox} ml`);
+          if (makro) tags.push(`Makro ${makro} ml`);
+          if (carbon) tags.push(`Carbon ${carbon} ml`);
+          if (tablets) tags.push(`Tablety ${tablets} ks`);
+        } else if (cat === 'udrzba') {
+          if (water) tags.push(`Výměna vody ${water}%`);
+          if (biotank) tags.push(`BioTank ${biotank} ml`);
+          if (sandvac) tags.push('Odkalení písku');
+          if (trimming) tags.push('Zastřižení rostlin');
+        } else if (cat === 'co2') {
+          if (co2Bps) tags.push(`CO2 ${co2Bps} bubl/s`);
+          if (dropchecker) tags.push(`Dropchecker: ${dropchecker}`);
+        }
+
+        const customTitle = document.getElementById('log-title').value.trim();
+        const fallbackTitle =
+          cat === 'hnojeni' ? 'Hnojení rostlin (INVITAL)'
+          : cat === 'co2' ? 'Nastavení / kontrola CO2'
+          : 'Údržba akvária';
+
+        state.logs.unshift({
+          id: 'l_' + Date.now(),
+          date: document.getElementById('log-date').value,
+          category: cat,
+          title: customTitle || fallbackTitle,
+          details: document.getElementById('log-details').value.trim(),
+          tags
+        });
+
+        document.getElementById('log-title').value = '';
+        document.getElementById('log-details').value = '';
+        ['log-ferox', 'log-makro', 'log-carbon', 'log-tablets', 'log-water', 'log-biotank', 'log-co2-bps'].forEach((id) => {
+          document.getElementById(id).value = '';
+        });
+        document.getElementById('log-sandvac').checked = false;
+        document.getElementById('log-trimming').checked = false;
+        document.getElementById('log-dropchecker').value = '';
+
+        renderLogsTab();
+        renderDashboard();
+        saveStateEverywhere();
+        showToast('Záznam byl přidán do deníku!');
+      });
+
+      document.getElementById('btn-toggle-add-plant').addEventListener('click', () => {
+        document.getElementById('form-add-plant').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-restore-atlas').addEventListener('click', () => {
+        state.plants = JSON.parse(JSON.stringify(INITIAL_PLANTS));
+        state.animals = JSON.parse(JSON.stringify(INITIAL_ANIMALS));
+        renderAtlasTab();
+        saveStateEverywhere();
+        showToast('Obnoven výchozí atlas rostlin a osádky.');
+      });
+
+      document.getElementById('form-add-plant').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('plant-name').value.trim();
+        if (!name) return;
+        state.plants.push({
+          id: 'p_' + Date.now(),
+          name,
+          role: 'Rostlina v 60L',
+          difficulty: 'Dle péče',
+          temp: document.getElementById('plant-temp').value.trim() || '20 – 26 °C',
+          zone: document.getElementById('plant-zone').value.trim() || 'Zadní část',
+          light: document.getElementById('plant-light').value.trim() || 'Střední – Silné',
+          height: document.getElementById('plant-height').value.trim() || '10 – 25 cm',
+          co2: document.getElementById('plant-co2').value.trim() || 'Ano',
+          care: document.getElementById('plant-care').value.trim() || 'Běžná péče a přihnojování.'
+        });
+        document.getElementById('plant-name').value = '';
+        document.getElementById('plant-care').value = '';
+        document.getElementById('form-add-plant').classList.add('hidden');
+        renderAtlasTab();
+        saveStateEverywhere();
+        showToast('Rostlina přidána do atlasu.');
+      });
+
+      document.getElementById('btn-toggle-add-animal').addEventListener('click', () => {
+        document.getElementById('form-add-animal').classList.toggle('hidden');
+      });
+
+      document.getElementById('form-add-animal').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('animal-name').value.trim();
+        if (!name) return;
+        state.animals.push({
+          id: 'a_' + Date.now(),
+          name,
+          count: Math.max(1, parseInt(document.getElementById('animal-count').value, 10) || 1),
+          temp: '22 – 26 °C',
+          ph: '6.5 – 7.5',
+          temperament: 'Osádka 60L',
+          care: document.getElementById('animal-care').value.trim() || 'Střídmé krmení, 1x týdně půst.'
+        });
+        document.getElementById('animal-name').value = '';
+        document.getElementById('animal-care').value = '';
+        document.getElementById('form-add-animal').classList.add('hidden');
+        renderAtlasTab();
+        saveStateEverywhere();
+        showToast('Živočich přidán do osádky.');
+      });
+
+      document.getElementById('btn-export').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(buildSerializableState(), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AkvaVision_60L_zaloha_${todayIso()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON záloha byla stažena.');
+      });
+
+      document.getElementById('input-import').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (Array.isArray(data.tests)) state.tests = data.tests;
+            if (Array.isArray(data.logs)) state.logs = data.logs;
+            if (Array.isArray(data.plants)) state.plants = data.plants;
+            if (Array.isArray(data.animals)) state.animals = data.animals;
+            if (Array.isArray(data.goals)) state.goals = data.goals;
+            if (typeof data.startDate === 'string') state.startDate = data.startDate;
+            if (data.completedTasks && typeof data.completedTasks === 'object') {
+              state.completedTasks = data.completedTasks;
+            }
+            renderActiveTab();
+            saveStateEverywhere();
+            showToast('JSON záloha byla obnovena a odeslána do cloudu!');
+          } catch {
+            showToast('Soubor zálohy není platný JSON.');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        state.tests = JSON.parse(JSON.stringify(INITIAL_TESTS));
+        state.logs = JSON.parse(JSON.stringify(INITIAL_LOGS));
+        state.plants = JSON.parse(JSON.stringify(INITIAL_PLANTS));
+        state.animals = JSON.parse(JSON.stringify(INITIAL_ANIMALS));
+        state.goals = JSON.parse(JSON.stringify(INITIAL_GOALS));
+        state.completedTasks = {};
+        renderActiveTab();
+        saveStateEverywhere();
+        showToast('Obnovena výchozí data pro 60L.');
+      });
+    }
+
+    // Spuštění aplikace
+    initTestFormInputs();
+    bindEvents();
+    renderActiveTab();
+    initFirebaseSync();
+  </script>
+</body>
+</html>
