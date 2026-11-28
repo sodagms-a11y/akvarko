@@ -405,7 +405,7 @@
             Zapsat nové měření
           </h2>
           <p class="text-xs text-slate-500 mb-4">
-            Zoolek Aquaset 2 Flora + NO2 + INVITAL TDS Meter Easy
+            Vyplň jen ty parametry, které jsi právě změřil (ostatní nech prázdné).
           </p>
 
           <form id="form-add-test" class="space-y-3">
@@ -422,7 +422,7 @@
               <label for="test-note" class="block text-xs font-semibold text-slate-600 mb-1">
                 Poznámka k měření
               </label>
-              <input id="test-note" type="text" placeholder="Např. před nedělní výměnou vody..." class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              <input id="test-note" type="text" placeholder="Např. měřeno jen TDS před výměnou..." class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
             </div>
 
             <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm transition cursor-pointer">
@@ -724,6 +724,10 @@
     function todayIso() {
       const now = new Date();
       return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().split('T')[0];
+    }
+
+    function isValidNumber(val) {
+      return val !== null && val !== undefined && val !== '' && !Number.isNaN(Number(val));
     }
 
     const INITIAL_GOALS = [
@@ -1084,7 +1088,7 @@
         fallbackLocal?.completedTasks && typeof fallbackLocal.completedTasks === 'object'
           ? fallbackLocal.completedTasks
           : {},
-      selectedChartParam: 'NO3',
+      selectedChartParam: 'TDS',
       logFilter: 'all',
       calYear: new Date().getFullYear(),
       calMonth: new Date().getMonth(),
@@ -1173,8 +1177,8 @@
     // LOGIKA PARAMETRŮ VODY A PLÁNOVÁNÍ
     // =========================================================
     function getParamStatus(key, value) {
-      const num = parseFloat(value);
-      if (Number.isNaN(num)) return 'neutral';
+      if (!isValidNumber(value)) return 'neutral';
+      const num = Number(value);
       if (key === 'NO2') {
         if (num === 0) return 'good';
         if (num <= 0.1) return 'warn';
@@ -1186,6 +1190,15 @@
       const tol = (cfg.max - cfg.min) * 0.35;
       if (num >= cfg.min - tol && num <= cfg.max + tol) return 'warn';
       return 'bad';
+    }
+
+    function getLatestValueForParam(sortedTests, key) {
+      for (const test of sortedTests) {
+        if (isValidNumber(test[key])) {
+          return { value: Number(test[key]), date: test.date };
+        }
+      }
+      return null;
     }
 
     function getScheduledTasksForDate(dateIso) {
@@ -1311,19 +1324,30 @@
       }
 
       const sortedTests = [...state.tests].sort((a, b) => new Date(b.date) - new Date(a.date));
-      const latest = sortedTests[0] || null;
+      const latestRecord = sortedTests[0] || null;
       const metaEl = document.getElementById('latest-test-meta');
       const gridEl = document.getElementById('latest-params-grid');
       const ratiosEl = document.getElementById('nutrient-ratios-box');
 
-      if (!latest) {
+      if (!latestRecord) {
         metaEl.textContent = 'Zatím nejsou zadány žádné testy vody.';
         gridEl.innerHTML = '';
         ratiosEl.innerHTML = '';
       } else {
-        metaEl.textContent = `Poslední měření: ${formatDateCs(latest.date)}${latest.note ? ` — "${latest.note}"` : ''}`;
-        const no3Po4 = latest.PO4 > 0 ? (latest.NO3 / latest.PO4).toFixed(1) : '—';
-        const caMg = latest.Mg > 0 ? (latest.Ca / latest.Mg).toFixed(1) : '—';
+        metaEl.textContent = `Poslední zápis: ${formatDateCs(latestRecord.date)}${latestRecord.note ? ` — "${latestRecord.note}"` : ''}`;
+
+        const latestNo3 = getLatestValueForParam(sortedTests, 'NO3');
+        const latestPo4 = getLatestValueForParam(sortedTests, 'PO4');
+        const latestCa = getLatestValueForParam(sortedTests, 'Ca');
+        const latestMg = getLatestValueForParam(sortedTests, 'Mg');
+
+        const no3Po4 = latestNo3 && latestPo4 && latestPo4.value > 0
+          ? (latestNo3.value / latestPo4.value).toFixed(1)
+          : '—';
+        const caMg = latestCa && latestMg && latestMg.value > 0
+          ? (latestCa.value / latestMg.value).toFixed(1)
+          : '—';
+
         ratiosEl.innerHTML = `
           <div class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
             <span class="text-slate-500">Poměr NO3:PO4 = </span>
@@ -1339,15 +1363,20 @@
 
         gridEl.innerHTML = Object.keys(PARAM_CONFIG).map((key) => {
           const cfg = PARAM_CONFIG[key];
-          const val = latest[key];
+          const latestParam = getLatestValueForParam(sortedTests, key);
+          const val = latestParam ? latestParam.value : null;
           const st = getParamStatus(key, val);
+
           const cls =
             st === 'good'
               ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
               : st === 'warn'
               ? 'bg-amber-50/90 border-amber-200 text-amber-950'
-              : 'bg-rose-50 border-rose-300 text-rose-950';
-          const statusLabel = st === 'good' ? 'OK' : st === 'warn' ? 'Pozor' : 'Mimo';
+              : st === 'bad'
+              ? 'bg-rose-50 border-rose-300 text-rose-950'
+              : 'bg-slate-50 border-slate-200 text-slate-600';
+
+          const statusLabel = st === 'good' ? 'OK' : st === 'warn' ? 'Pozor' : st === 'bad' ? 'Mimo' : 'Neměřeno';
 
           return `
             <div data-jump-param="${key}" class="p-3.5 rounded-xl border transition hover:shadow-md cursor-pointer ${cls}">
@@ -1356,11 +1385,11 @@
                 <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/70">${statusLabel}</span>
               </div>
               <div class="mt-1.5 flex items-baseline gap-1">
-                <span class="text-xl font-extrabold">${escapeHtml(val)}</span>
-                <span class="text-xs opacity-75">${cfg.unit}</span>
+                <span class="text-xl font-extrabold">${val !== null ? escapeHtml(val) : '—'}</span>
+                <span class="text-xs opacity-75">${val !== null ? cfg.unit : ''}</span>
               </div>
               <div class="text-[11px] opacity-70 mt-1 truncate">
-                ${key === 'NO2' ? 'Cíl: 0 mg/l' : `Cíl: ${cfg.min}–${cfg.max}`}
+                ${latestParam ? `Měřeno ${latestParam.date.slice(5)}` : (key === 'NO2' ? 'Cíl: 0 mg/l' : `Cíl: ${cfg.min}–${cfg.max}`)}
               </div>
             </div>
           `;
@@ -1584,9 +1613,9 @@
     function initTestFormInputs() {
       document.getElementById('test-date').value = todayIso();
       const grid = document.getElementById('test-inputs-grid');
-      const defaults = {
-        pH: 6.7, KH: 5, GH: 9, NO2: 0, NO3: 15, PO4: 1.0,
-        Fe: 0.15, K: 15, Ca: 35, Mg: 10, TDS: 220
+      const placeholders = {
+        pH: 'např. 6.7', KH: 'např. 5', GH: 'např. 9', NO2: 'např. 0', NO3: 'např. 15', PO4: 'např. 1.0',
+        Fe: 'např. 0.15', K: 'např. 15', Ca: 'např. 35', Mg: 'např. 10', TDS: 'např. 380'
       };
       grid.innerHTML = Object.keys(PARAM_CONFIG).map((key) => {
         const cfg = PARAM_CONFIG[key];
@@ -1599,8 +1628,7 @@
               id="param-input-${key}"
               type="number"
               step="${cfg.step}"
-              value="${defaults[key]}"
-              required
+              placeholder="${placeholders[key]}"
               class="w-full text-sm px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             />
           </div>
@@ -1637,10 +1665,12 @@
       const svg = document.getElementById('water-svg-chart');
       const key = state.selectedChartParam;
       const cfg = PARAM_CONFIG[key];
-      const points = [...state.tests].sort((a, b) => new Date(a.date) - new Date(b.date));
+      const points = [...state.tests]
+        .filter((p) => isValidNumber(p[key]))
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
 
       if (!points.length) {
-        svg.innerHTML = `<text x="350" y="135" text-anchor="middle" fill="#94a3b8" font-size="14">Zatím nejsou zadána žádná měření pro tento graf.</text>`;
+        svg.innerHTML = `<text x="350" y="135" text-anchor="middle" fill="#94a3b8" font-size="14">Zatím nejsou zadána žádná měření pro parametr ${escapeHtml(key)}.</text>`;
         return;
       }
 
@@ -1719,6 +1749,9 @@
         <tr class="hover:bg-slate-50">
           <td class="py-2.5 px-2 font-semibold whitespace-nowrap">${escapeHtml(t.date)}</td>
           ${keys.map((k) => {
+            if (!isValidNumber(t[k])) {
+              return `<td class="py-2.5 px-2 text-slate-300">—</td>`;
+            }
             const st = getParamStatus(k, t[k]);
             const cls = st === 'good' ? 'text-emerald-700 font-semibold' : st === 'warn' ? 'text-amber-700 font-bold' : 'text-rose-600 font-bold';
             return `<td class="py-2.5 px-2"><span class="${cls}">${escapeHtml(t[k])}</span></td>`;
@@ -2014,16 +2047,48 @@
 
       document.getElementById('form-add-test').addEventListener('submit', (e) => {
         e.preventDefault();
+        const note = document.getElementById('test-note').value.trim();
         const entry = {
           id: 't_' + Date.now(),
           date: document.getElementById('test-date').value,
-          note: document.getElementById('test-note').value.trim()
+          note
         };
+
+        let hasAnyParam = false;
+        let lastFilledParam = null;
+
         Object.keys(PARAM_CONFIG).forEach((k) => {
-          entry[k] = parseFloat(document.getElementById(`param-input-${k}`).value);
+          const rawVal = document.getElementById(`param-input-${k}`).value.trim();
+          if (rawVal !== '') {
+            const num = parseFloat(rawVal.replace(',', '.'));
+            if (!Number.isNaN(num)) {
+              entry[k] = num;
+              hasAnyParam = true;
+              lastFilledParam = k;
+            } else {
+              entry[k] = null;
+            }
+          } else {
+            entry[k] = null;
+          }
         });
+
+        if (!hasAnyParam && !note) {
+          showToast('Vyplň alespoň jednu hodnotu nebo poznámku.');
+          return;
+        }
+
         state.tests.unshift(entry);
+
+        if (lastFilledParam) {
+          state.selectedChartParam = lastFilledParam;
+        }
+
+        Object.keys(PARAM_CONFIG).forEach((k) => {
+          document.getElementById(`param-input-${k}`).value = '';
+        });
         document.getElementById('test-note').value = '';
+
         renderTestsTab();
         renderDashboard();
         saveStateEverywhere();
